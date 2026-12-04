@@ -1,114 +1,245 @@
 (() => {
   'use strict';
-  const byId = id => document.getElementById(id);
-  const take = window.portfolioTake, films = window.portfolioFilms;
-  const hero = byId('acquainted'), screen = hero.querySelector('.screen'), title = hero.querySelector('.lockup');
-  const story = byId('story-panel'), video = byId('take-video'), advance = byId('advance');
-  const dialog = byId('viewer'), body = byId('dialog-body');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const id = name => document.getElementById(name);
+  const one = selector => document.querySelector(selector);
+  const root = document.documentElement;
+  const hero = id('acquainted'), screen = one('.screen'), story = id('story-panel');
+  const opening = one('.opening'), dock = one('.dock'), advance = id('advance');
+  const take = window.portfolioTake, films = window.portfolioFilms, video = id('take-video');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const short = matchMedia('(max-height: 36rem)');
+  const nav = Array.from(document.querySelectorAll('.topnav a'));
+  const sections = nav.map(link => document.getElementById(link.hash.slice(1)));
+  const viewer = id('viewer'), body = id('dialog-body');
+  let desired = 0, progress = 0, scheduled = false, currentSection = '';
+  let inShot = true, motion = false, lastProgress = -1, ready = false;
+  let mediaTask, playbackSource = take.source, opener, returnY;
   const clamp = value => Math.max(0, Math.min(1, value));
-  const smooth = x => { x = clamp(x); return x*x*(3-2*x); };
-  let desired = 0, videoReady = false, progress = 0, playbackSource = take.source;
-  let returnFocus;
+  function blend(value) {
+    const t = clamp(value);
+    return t * t * (3 - 2 * t);
+  }
   function seek() {
-    if (!videoReady || video.seeking || !Number.isFinite(video.duration)) return;
-    const time = Math.min(Math.max(0,video.duration-0.04),desired);
-    if (Math.abs(video.currentTime-time) >= 0.035) video.currentTime = time;
+    if (!ready || video.seeking || !motion || document.hidden || !inShot) return;
+    const time = Math.min(desired, video.duration - .04);
+    if (Math.abs(video.currentTime - time) >= .035) video.currentTime = time;
+  }
+  function loadMedia() {
+    if (mediaTask) return mediaTask;
+    mediaTask = (async () => {
+      if (location.protocol.startsWith('http')) {
+        try {
+          const response = await fetch(take.source);
+          if (response.ok) playbackSource = URL.createObjectURL(await response.blob());
+        } catch { /* The direct media URL remains usable. */ }
+      }
+      video.src = playbackSource;
+      video.load();
+      return playbackSource;
+    })();
+    return mediaTask;
   }
   function render() {
-    const rect = hero.getBoundingClientRect(), travel = Math.max(1,hero.offsetHeight-screen.offsetHeight);
-    progress = clamp(-rect.top/travel);
-    const fixed = reduce.matches, hideTitle = fixed ? +(progress>.35) : smooth((progress-.08)/.36);
-    const showStory = fixed ? +(progress>.35) : smooth((progress-.35)/.24);
-    screen.style.setProperty('--t',progress);
-    screen.style.setProperty('--title-scale',fixed?1:1+hideTitle*.38);
-    screen.style.setProperty('--title-opacity',1-hideTitle);
-    screen.style.setProperty('--info-opacity',1-hideTitle);
-    screen.style.setProperty('--info-y',(fixed?0:hideTitle*26)+'px');
-    screen.style.setProperty('--story-opacity',showStory);
-    screen.style.setProperty('--story-y',(fixed?0:(1-showStory)*35)+'px');
-    story.classList.toggle('revealed',showStory>.005);
-    story.setAttribute('aria-hidden',String(showStory<.15));
-    title.inert = hideTitle>.9;
-    const label=progress<.52?'滚动推进镜头':'进入人物';
-    if (advance.lastElementChild.textContent!==label) advance.lastElementChild.textContent=label;
-    desired=(fixed?(progress>.35?1:0):progress)*take.duration;
-    seek();
-    const section = byId('works').getBoundingClientRect().top<innerHeight*.48?'works':
-      byId('characters').getBoundingClientRect().top<innerHeight*.48?'characters':'acquainted';
-    document.querySelectorAll('.topnav a').forEach(link=>{
-      if (link.hash==='#'+section) link.setAttribute('aria-current','location');
-      else link.removeAttribute('aria-current');
-    });
-  }
-  document.addEventListener('scroll',render,{passive:true,capture:true});
-  document.addEventListener('scrollend',render,{passive:true});
-  addEventListener('resize',render);reduce.addEventListener('change',render);
-  video.addEventListener('loadeddata',()=>{videoReady=true;render();});
-  video.addEventListener('seeked',seek);video.addEventListener('error',()=>{videoReady=false;video.hidden=true;});
-  async function loadShot(){
-    if(location.protocol==='https:' || location.protocol==='http:'){
-      try {
-        const response=await fetch(take.source);
-        if(response.ok)playbackSource=URL.createObjectURL(await response.blob());
-      } catch { /* Direct media loading also works where fetch is restricted. */ }
+    scheduled = false;
+    if (document.hidden) return;
+    const header = one('.mast').offsetHeight;
+    const section = [...sections].reverse().find(s => s.getBoundingClientRect().top <= header + innerHeight * .28) || hero;
+    if (currentSection !== section.id) {
+      currentSection = section.id;
+      nav.forEach(link => {
+        if (link.hash === '#' + currentSection) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
     }
-    video.src=playbackSource;
+    if (!inShot || !motion) return;
+    const travel = Math.max(1, hero.offsetHeight - screen.offsetHeight);
+    progress = clamp((header - hero.getBoundingClientRect().top) / travel);
+    if (Math.abs(progress - lastProgress) < .0001) return;
+    lastProgress = progress;
+    const incoming = blend((progress - .42) / .20);
+    const outgoing = 1 - blend((progress - .08) / .23);
+    screen.style.setProperty('--opening', outgoing);
+    screen.style.setProperty('--story', incoming);
+    screen.style.setProperty('--video', ready ? blend(progress / .10) : 0);
+    screen.style.setProperty('--progress', progress);
+    story.toggleAttribute('data-visible', incoming > 0);
+    story.inert = incoming < .45;
+    story.setAttribute('aria-hidden', String(story.inert));
+    opening.inert = dock.inert = outgoing < .45;
+    advance.lastElementChild.textContent = progress < .55 ? '滚动推进镜头' : '进入人物';
+    id('shot-time').textContent = '00:' + String(Math.round(progress * take.duration)).padStart(2, '0');
+    desired = progress * take.duration;
+    seek();
   }
-  loadShot();
-  advance.addEventListener('click',()=>{
-    if(progress>=.52){byId('characters').scrollIntoView({behavior:reduce.matches?'instant':'smooth'});return;}
-    const top=scrollY+hero.getBoundingClientRect().top+(hero.offsetHeight-screen.offsetHeight)*.82;
-    scrollTo({top,behavior:reduce.matches?'instant':'smooth'});
-    render();
+  function requestRender() {
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(render);
+    }
+  }
+  function applyMotion() {
+    const header = one('.mast').offsetHeight;
+    root.style.setProperty('--mast', header + 'px');
+    const textHeight = dock.offsetHeight + one('.credits').offsetHeight + id('film-title').offsetHeight;
+    motion = !reduced.matches && !short.matches && innerHeight - header > textHeight + 96
+      && innerHeight - header > story.scrollHeight + 72;
+    root.classList.toggle('motion', motion);
+    if (!motion) {
+      opening.inert = dock.inert = story.inert = false;
+      story.setAttribute('aria-hidden', 'false');
+      ['--opening','--story','--video','--progress'].forEach(key => screen.style.removeProperty(key));
+    } else if (inShot) loadMedia();
+    lastProgress = -1;
+    requestRender();
+  }
+  new IntersectionObserver(([entry]) => {
+    inShot = entry.isIntersecting;
+    if (inShot && motion) loadMedia();
+    lastProgress = -1;
+    requestRender();
+  }).observe(hero);
+  video.addEventListener('loadeddata', () => { ready = true; lastProgress = -1; requestRender(); });
+  video.addEventListener('seeked', seek);
+  video.addEventListener('error', () => { ready = false; screen.style.setProperty('--video', 0); });
+  addEventListener('scroll', requestRender, {passive:true});
+  addEventListener('resize', applyMotion);
+  reduced.addEventListener('change', applyMotion);
+  document.addEventListener('visibilitychange', () => { lastProgress = -1; requestRender(); });
+  advance.addEventListener('click', () => {
+    if (progress >= .55) { location.hash = 'characters'; return; }
+    const destination = scrollY + hero.getBoundingClientRect().top - one('.mast').offsetHeight
+      + (hero.offsetHeight - screen.offsetHeight) * .82;
+    scrollTo({top:destination, behavior:'smooth'});
   });
-  const people=['lin','peng'];
-  function select(name){
-    people.forEach(id=>{const on=id===name,tab=byId('tab-'+id);
-      tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
-      byId('bio-'+id).hidden=!on;byId('face-'+id).classList.toggle('visible',on);
+  const profiles = {lin:'LIN YOUNING', peng:'PENG WEIDUO'};
+  function selectProfile(name) {
+    for (const key of Object.keys(profiles)) {
+      const selected = name === key, tab = id('tab-' + key);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      id('bio-' + key).hidden = id('face-' + key).hidden = !selected;
+    }
+    id('roman-name').textContent = profiles[name];
+  }
+  function setProfile(name) {
+    selectProfile(name);
+    history.replaceState(history.state, '', '#character-' + name);
+  }
+  for (const key of Object.keys(profiles)) {
+    const tab = id('tab-' + key);
+    tab.addEventListener('click', () => setProfile(key));
+    tab.addEventListener('keydown', e => {
+      const next = {ArrowLeft:key === 'lin' ? 'peng' : 'lin', ArrowRight:key === 'lin' ? 'peng' : 'lin', Home:'lin', End:'peng'}[e.key];
+      if (!next) return;
+      e.preventDefault();
+      setProfile(next);
+      id('tab-' + next).focus();
     });
   }
-  people.forEach(name=>{
-    const tab=byId('tab-'+name);tab.addEventListener('click',()=>select(name));
-    tab.addEventListener('keydown',event=>{
-      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-      event.preventDefault();const next=event.key==='Home'?'lin':event.key==='End'?'peng':people.find(id=>id!==name);
-      select(next);byId('tab-'+next).focus();
+  function make(tag, value, className) {
+    const result = document.createElement(tag);
+    if (value) result.textContent = value;
+    if (className) result.className = className;
+    return result;
+  }
+  function show(title, items) {
+    if (!viewer.open) opener = document.activeElement;
+    id('dialog-title').textContent = title;
+    body.replaceChildren(...items);
+    if (!viewer.open) viewer.showModal();
+    id('close').focus({preventScroll:true});
+  }
+  function showExcerpt() {
+    const player = make('video');
+    player.controls = player.playsInline = true;
+    player.poster = 'media/take-opening.webp';
+    player.src = playbackSource;
+    player.setAttribute('aria-label', '半生，带原声与画内字幕的十六秒节选');
+    const status = make('p', '正在载入原片节选…', 'viewer-copy');
+    status.setAttribute('role', 'status');
+    player.addEventListener('loadeddata', () => { status.hidden = true; });
+    player.addEventListener('error', () => { status.hidden = false; status.textContent = '节选载入失败，请关闭后重试。'; });
+    const caption = make('p', '原片 20:49.60 至 21:05.60。林佑宁把手机举到彭维铎面前，镜头从手机移向两个人。', 'viewer-copy');
+    show('半生 / 原片节选', [player, status, caption]);
+    player.play().catch(() => {});
+  }
+  one('[data-play]').addEventListener('click', showExcerpt);
+  function detail(film) {
+    const still = make('img');
+    still.src = film.detailImage;
+    still.alt = '《' + film.native + '》剧照';
+    const items = [still, make('p', [film.year, film.format, film.runtime].join(' / '), 'film-spec'), make('p', film.synopsis, 'viewer-copy')];
+    if (film.note) items.push(make('p', film.note, 'viewer-copy'));
+    show(film.native + ' / ' + film.title, items);
+  }
+  for (const film of films) {
+    const card = make('article', '', 'project');
+    const link = make('a', '', 'project-link');
+    link.href = '#film-' + film.id;
+    link.id = 'work-' + film.id;
+    link.setAttribute('aria-haspopup', 'dialog');
+    const still = make('img');
+    still.src = film.image;
+    still.alt = '';
+    still.loading = 'lazy';
+    still.width = 900;
+    still.height = 450;
+    const line = make('div', '', 'project-line');
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    mark.setAttribute('class', 'icon');
+    mark.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(mark.namespaceURI, 'use');
+    use.setAttribute('href', '#i-up');
+    mark.append(use);
+    line.append(make('h3', film.native, 'project-name'), mark);
+    const en = make('span', film.title, 'project-en');
+    en.lang = 'en';
+    link.append(still, line, en);
+    link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      returnY = scrollY;
+      history.pushState({filmDialog:true}, '', link.hash);
+      detail(film);
     });
+    card.append(link, make('span', [film.year, film.format, film.runtime].join(' / '), 'project-meta'), make('p', film.synopsis, 'project-desc'));
+    id('film-list').append(card);
+  }
+  function route() {
+    const hash = location.hash.slice(1);
+    const film = films.find(f => hash === 'film-' + f.id || (hash === f.id && f.id !== 'acquainted'));
+    if (film) {
+      id('work-' + film.id).scrollIntoView({block:'center'});
+      detail(film);
+    } else {
+      const restored = viewer.open && Number.isFinite(returnY);
+      if (viewer.open) viewer.close();
+      if (restored) { scrollTo(0, returnY); returnY = undefined; }
+      const name = hash.replace(/^character-/, '');
+      if (!restored && hash.startsWith('character-') && Object.hasOwn(profiles, name)) {
+        selectProfile(name);
+        id('characters').scrollIntoView();
+      }
+    }
+    requestRender();
+  }
+  function closeViewer() {
+    if (history.state?.filmDialog) { history.back(); return; }
+    if (films.some(f => location.hash === '#film-' + f.id || (f.id !== 'acquainted' && location.hash === '#' + f.id))) {
+      history.replaceState(null, '', '#works');
+    }
+    viewer.close();
+  }
+  id('close').addEventListener('click', closeViewer);
+  viewer.addEventListener('cancel', e => { e.preventDefault(); closeViewer(); });
+  viewer.addEventListener('click', e => {
+    if (e.target !== viewer) return;
+    const rect = viewer.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) closeViewer();
   });
-  function el(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
-  function open(name,...children){
-    returnFocus=document.activeElement;byId('dialog-title').textContent=name;
-    body.replaceChildren(...children);dialog.showModal();byId('close').focus({preventScroll:true});
-  }
-  function play(){
-    const player=el('video');player.controls=true;player.playsInline=true;player.src=playbackSource;player.poster='media/take-opening.webp';
-    open('《半生》原片节选　20:49.60 至 21:05.60',player);
-    player.play().catch(()=>{ /* Native controls remain available. */ });
-  }
-  document.querySelectorAll('[data-play]').forEach(button=>button.addEventListener('click',play));
-  byId('close').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{body.querySelector('video')?.pause();body.replaceChildren();returnFocus?.focus({preventScroll:true});});
-  dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dialog.close();});
-  byId('about').addEventListener('click',()=>open('陈泽熙 · Abel Chen',el('p','编剧、导演，在加州大学尔湾分校学习电影与媒体。十三岁起，他开始构建虚构城市银谷。《半生》和《交接》都发生在这里。'),el('p','《半生》是他的二十五分钟科幻剧情短片，入围 Flickers’ Rhode Island International Film Festival 科幻类半决选。')));
-  function detail(f){
-    const still=el('img');still.src=f.detailImage;still.alt='《'+f.native+'》剧照';
-    const pieces=[still,el('p',[f.year,f.format,f.runtime].join('　/　')),el('p',f.synopsis)];
-    if(f.note)pieces.push(el('p',f.note));
-    open(f.native+'　/　'+f.title,...pieces);
-  }
-  films.forEach(f=>{
-    const row=el('button');row.className='film-row';row.type='button';row.id='work-'+f.id;row.setAttribute('aria-haspopup','dialog');
-    const still=el('img');still.src=f.image;still.alt='';still.loading='lazy';
-    const name=el('div');name.append(el('strong',f.title),el('small',f.native+'　/　'+f.runtime));
-    const icon=el('span','↗');icon.className='open';icon.setAttribute('aria-hidden','true');
-    row.append(still,name,el('p',f.synopsis),icon);byId('film-list').append(row);
-    row.addEventListener('click',()=>detail(f));
-  });
-  function previousFilmLink(){
-    const f=films.slice(1).find(item=>'#'+item.id===location.hash);
-    if(f){byId('work-'+f.id).scrollIntoView({block:'center'});if(!dialog.open)detail(f);}
-  }
-  addEventListener('hashchange',previousFilmLink);previousFilmLink();render();
+  viewer.addEventListener('close', () => { body.querySelector('video')?.pause(); body.replaceChildren(); opener?.focus({preventScroll:true}); });
+  addEventListener('hashchange', route);
+  applyMotion();
+  document.fonts.ready.then(applyMotion);
+  route();
 })();

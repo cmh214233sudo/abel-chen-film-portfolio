@@ -9,6 +9,8 @@ on:
       - '*.css'
       - '*.js'
       - media/**
+      - design-system/**
+      - checks/preview.py
       - .github/workflows/preview.yml
 
 permissions:
@@ -25,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           base="https://rawcdn.githack.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
-          for file in index.html screen.css screen.js films.js media/*; do
+          for file in index.html screen.css screen.js films.js design-system/film-portfolio/tokens.css media/*; do
             curl --fail --silent --show-error --location --max-time 20 --retry 3 --retry-all-errors "$base/$file" --output "$RUNNER_TEMP/preview-asset"
             cmp "$file" "$RUNNER_TEMP/preview-asset"
           done
@@ -38,36 +40,12 @@ jobs:
           python -m http.server 4173 --bind 127.0.0.1 > "$RUNNER_TEMP/portfolio-http.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
-          python - <<'PY'
-          import shutil
-          from selenium import webdriver
-          from selenium.webdriver.chrome.service import Service
-          from selenium.webdriver.support.ui import WebDriverWait
-
-          options = webdriver.ChromeOptions()
-          options.add_argument("--headless=new")
-          options.add_argument("--window-size=1440,900")
-          driver = webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=options)
-          js = driver.execute_script
-          wait = WebDriverWait(driver, 20)
-          try:
-              driver.get("http://127.0.0.1:4173/")
-              wait.until(lambda _: js("return document.querySelector('#take-video').readyState >= 2"))
-              assert js("return document.querySelector('#take-video').duration") == 16
-              js("scrollTo(0, (.82 * (document.querySelector('.take').offsetHeight - document.querySelector('.screen').offsetHeight)))")
-              wait.until(lambda _: js("return document.querySelector('#take-video').currentTime > 12 && document.querySelector('#story-panel').getAttribute('aria-hidden') === 'false'"))
-              driver.find_element("css selector", ".pink-link").click()
-              driver.find_element("id", "tab-peng").click()
-              assert driver.find_element("id", "bio-peng").is_displayed()
-              driver.set_window_size(390, 844)
-              driver.find_element("id", "tab-lin").click()
-              assert driver.find_element("id", "bio-lin").is_displayed()
-              assert js("return document.documentElement.scrollWidth <= innerWidth")
-              assert js("return document.getElementById('face-lin').naturalWidth > 0 && document.getElementById('face-peng').naturalWidth > 0")
-              print("Passed video duration, scroll playback, story reveal, both profiles and mobile layout.")
-          except Exception:
-              print(js("""const v=document.querySelector('#take-video'), s=document.querySelector('.screen'); return {y:scrollY,progress:s.style.getPropertyValue('--t'),time:v.currentTime,seekable:v.seekable.length?v.seekable.end(0):null,ready:v.readyState,story:document.querySelector('#story-panel').getAttribute('aria-hidden')}"""))
-              raise
-          finally:
-              driver.quit()
-          PY
+          python checks/preview.py
+      - name: Save browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-preview
+          path: ${{ runner.temp }}/portfolio-views
+          if-no-files-found: ignore
+          retention-days: 7
