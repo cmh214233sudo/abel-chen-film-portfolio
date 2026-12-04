@@ -8,7 +8,7 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = value => Math.max(0, Math.min(1, value));
   const smooth = x => { x = clamp(x); return x*x*(3-2*x); };
-  let ticking = false, desired = 0, videoReady = false, progress = 0;
+  let desired = 0, videoReady = false, progress = 0, playbackSource = take.source;
   let returnFocus;
   function seek() {
     if (!videoReady || video.seeking || !Number.isFinite(video.duration)) return;
@@ -16,7 +16,6 @@
     if (Math.abs(video.currentTime-time) >= 0.035) video.currentTime = time;
   }
   function render() {
-    ticking = false;
     const rect = hero.getBoundingClientRect(), travel = Math.max(1,hero.offsetHeight-screen.offsetHeight);
     progress = clamp(-rect.top/travel);
     const fixed = reduce.matches, hideTitle = fixed ? +(progress>.35) : smooth((progress-.08)/.36);
@@ -42,15 +41,26 @@
       else link.removeAttribute('aria-current');
     });
   }
-  function schedule(){if(!ticking){ticking=true;requestAnimationFrame(render);}}
-  addEventListener('scroll',schedule,{passive:true});addEventListener('resize',schedule);reduce.addEventListener('change',schedule);
-  video.addEventListener('loadeddata',()=>{videoReady=true;schedule();});
+  document.addEventListener('scroll',render,{passive:true,capture:true});
+  document.addEventListener('scrollend',render,{passive:true});
+  addEventListener('resize',render);reduce.addEventListener('change',render);
+  video.addEventListener('loadeddata',()=>{videoReady=true;render();});
   video.addEventListener('seeked',seek);video.addEventListener('error',()=>{videoReady=false;video.hidden=true;});
-  video.src=take.source;
+  async function loadShot(){
+    if(location.protocol==='https:' || location.protocol==='http:'){
+      try {
+        const response=await fetch(take.source);
+        if(response.ok)playbackSource=URL.createObjectURL(await response.blob());
+      } catch { /* Direct media loading also works where fetch is restricted. */ }
+    }
+    video.src=playbackSource;
+  }
+  loadShot();
   advance.addEventListener('click',()=>{
     if(progress>=.52){byId('characters').scrollIntoView({behavior:reduce.matches?'instant':'smooth'});return;}
     const top=scrollY+hero.getBoundingClientRect().top+(hero.offsetHeight-screen.offsetHeight)*.82;
     scrollTo({top,behavior:reduce.matches?'instant':'smooth'});
+    render();
   });
   const people=['lin','peng'];
   function select(name){
@@ -73,7 +83,7 @@
     body.replaceChildren(...children);dialog.showModal();byId('close').focus({preventScroll:true});
   }
   function play(){
-    const player=el('video');player.controls=true;player.playsInline=true;player.src=take.source;player.poster='media/take-opening.webp';
+    const player=el('video');player.controls=true;player.playsInline=true;player.src=playbackSource;player.poster='media/take-opening.webp';
     open('《半生》原片节选　20:49.60 至 21:05.60',player);
     player.play().catch(()=>{ /* Native controls remain available. */ });
   }

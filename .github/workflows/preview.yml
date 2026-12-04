@@ -65,6 +65,9 @@ jobs:
               assert js("return document.documentElement.scrollWidth <= innerWidth")
               assert js("return document.getElementById('face-lin').naturalWidth > 0 && document.getElementById('face-peng').naturalWidth > 0")
               print("Passed video duration, scroll playback, story reveal, both profiles and mobile layout.")
+          except Exception:
+              print(js("""const v=document.querySelector('#take-video'), s=document.querySelector('.screen'); return {y:scrollY,progress:s.style.getPropertyValue('--t'),time:v.currentTime,seekable:v.seekable.length?v.seekable.end(0):null,ready:v.readyState,story:document.querySelector('#story-panel').getAttribute('aria-hidden')}"""))
+              raise
           finally:
               driver.quit()
           PY
