@@ -1,6 +1,6 @@
 # Abel Chen · Selected Films
 
-陈泽熙的电影作品集，收录《半生》《最后一英里》和《交接》。首页以剧照作为背景，滚动或选择底部片名即可切换作品。每部作品都可展开查看简介与时长。
+陈泽熙的电影作品集，收录《半生》《最后一英里》和《交接》。首页使用《半生》成片中 20:49.60 至 21:05.60 的连续实拍镜头。滚动可推进镜头，人物页可切换林佑宁和彭维铎的小传，作品目录可查看三部短片。
 
 [打开作品集预览](https://raw.githack.com/cmh214233sudo/abel-chen-film-portfolio/main/index.html)
 
@@ -8,12 +8,13 @@
 
 直接打开 `index.html`，或在仓库根目录运行 `python -m http.server 8000` 后访问 `http://localhost:8000/`。页面使用原生 HTML、CSS 和 JavaScript，字体与剧照随项目提供。
 
-## 换入一镜到底视频
+## 首页镜头与人物
 
-将可在浏览器中播放的 MP4 放入 `media/`，在 `films.js` 的 `portfolioTake.source` 填写相对路径。将 `cues` 设为三个章节各自的镜头时间，单位为秒，按影片顺序递增。留空时按视频时长等分。视频尚未加载或加载失败时显示剧照。系统启用减少动态效果时，按章节定位静帧。
+`media/acquainted-take.mp4` 是成片中的 16 秒节选。背景静音，滚动对应原片的连续时间；“播放原片节选”可观看带原声的版本。海报 `media/take-opening.webp` 对应片段首帧。人物照片也取自成片，小传依据《Project Acquainted 相关设定》。
 
-影片资料、剧照路径和可选的放映链接 `watch` 均在 `films.js` 中编辑。版式、毛玻璃与移动端样式在 `screen.css`，滚动和键盘交互在 `screen.js`。
+替换镜头时，同步修改 `films.js` 里的视频路径、起止点和时长，更新静帧、播放按钮时间及片段标题。影片简介和片长在 `films.js` 中编辑，人物小传在 `index.html`。
 
 ## 随附资源
 
 项目级 UI UX Pro Max 位于 `.agents/skills/ui-ux-pro-max/`，该目录内附上游许可证。Barlow Condensed 字体的许可证位于 `media/Barlow-OFL.txt`。
+

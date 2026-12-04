@@ -30,3 +30,41 @@ jobs:
             cmp "$file" "$RUNNER_TEMP/preview-asset"
           done
           echo "[Open the portfolio]($base/index.html)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the shot and character profiles in a browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet selenium==4.28.1
+          python -m http.server 4173 --bind 127.0.0.1 > "$RUNNER_TEMP/portfolio-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          python - <<'PY'
+          import shutil
+          from selenium import webdriver
+          from selenium.webdriver.chrome.service import Service
+          from selenium.webdriver.support.ui import WebDriverWait
+
+          options = webdriver.ChromeOptions()
+          options.add_argument("--headless=new")
+          options.add_argument("--window-size=1440,900")
+          driver = webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=options)
+          js = driver.execute_script
+          wait = WebDriverWait(driver, 20)
+          try:
+              driver.get("http://127.0.0.1:4173/")
+              wait.until(lambda _: js("return document.querySelector('#take-video').readyState >= 2"))
+              assert js("return document.querySelector('#take-video').duration") == 16
+              js("scrollTo(0, (.82 * (document.querySelector('.take').offsetHeight - document.querySelector('.screen').offsetHeight)))")
+              wait.until(lambda _: js("return document.querySelector('#take-video').currentTime > 12 && document.querySelector('#story-panel').getAttribute('aria-hidden') === 'false'"))
+              driver.find_element("css selector", ".pink-link").click()
+              driver.find_element("id", "tab-peng").click()
+              assert driver.find_element("id", "bio-peng").is_displayed()
+              driver.set_window_size(390, 844)
+              driver.find_element("id", "tab-lin").click()
+              assert driver.find_element("id", "bio-lin").is_displayed()
+              assert js("return document.documentElement.scrollWidth <= innerWidth")
+              assert js("return document.getElementById('face-lin').naturalWidth > 0 && document.getElementById('face-peng').naturalWidth > 0")
+              print("Passed video duration, scroll playback, story reveal, both profiles and mobile layout.")
+          finally:
+              driver.quit()
+          PY
