@@ -2,6 +2,8 @@
 
 陈泽熙的电影作品集，收录《半生》《最后一英里》和《交接》。首页以剧照作为背景，滚动或选择底部片名即可切换作品。每部作品都可展开查看简介与时长。
 
+[打开作品集预览](https://raw.githack.com/cmh214233sudo/abel-chen-film-portfolio/main/index.html)
+
 ## 本地预览
 
 直接打开 `index.html`，或在仓库根目录运行 `python -m http.server 8000` 后访问 `http://localhost:8000/`。页面使用原生 HTML、CSS 和 JavaScript，字体与剧照随项目提供。
