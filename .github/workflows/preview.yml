@@ -1,0 +1,32 @@
+name: Portfolio preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - '*.css'
+      - '*.js'
+      - media/**
+      - .github/workflows/preview.yml
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify hosted portfolio and print preview link
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://rawcdn.githack.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
+          for file in index.html screen.css screen.js films.js media/*; do
+            curl --fail --silent --show-error --location --max-time 20 --retry 3 --retry-all-errors "$base/$file" --output "$RUNNER_TEMP/preview-asset"
+            cmp "$file" "$RUNNER_TEMP/preview-asset"
+          done
+          echo "[Open the portfolio]($base/index.html)" >> "$GITHUB_STEP_SUMMARY"
